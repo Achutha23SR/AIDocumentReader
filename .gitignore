@@ -7,6 +7,7 @@ dist/
 api/storage/
 uploads/
 web/AGENTS.md
+.vercel/
 .cache/
 .npm/
 .DS_Store

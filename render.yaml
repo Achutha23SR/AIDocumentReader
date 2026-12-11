@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: virallens-api
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm --workspace api run build
+    startCommand: npm run start:api
+    healthCheckPath: /api/health
+    disk:
+      name: virallens-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: NODE_ENV
+        value: production
+      - key: FILE_STORAGE_DIR
+        value: /var/data
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: MAX_UPLOAD_MB
+        value: 20
