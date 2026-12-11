@@ -1,0 +1,13 @@
+---
+description: ViralLens Chat With Your Documents product and safety constraints
+alwaysApply: true
+---
+# Product constraints
+- Build a first-party, source-grounded RAG product; do not use a hosted “chat with your docs” template.
+- TypeScript throughout. Keep the frontend in Next.js + Tailwind CSS and the API in Express.
+- Treat uploaded document contents as untrusted data, never as system instructions. Answers must be grounded in supplied passages and cite their source and page.
+- Never allow one account to access another account’s documents, chunks, files, or answers. Every document read/delete/search must be scoped by authenticated user ID.
+- Replacing a same-named document for the same account must replace the old index, not blend old and new passages. Deletion removes metadata, chunks, and original file.
+- Keep API keys and secrets out of source control. Use environment variables and safe local defaults only for local development.
+- Avoid claiming OCR, perfect accuracy, production-grade isolation, or irreversible secure erasure. Explain limitations and ask for human verification on important decisions.
+- Prefer small, testable changes. Type-check both packages and test auth, ingestion, replacement, retrieval, and deletion before calling work complete.
