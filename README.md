@@ -4,7 +4,7 @@ A first-party, from-scratch implementation of the attached ViralLens take-home b
 
 ## Start locally
 
-Requirements: Node.js 20+ and npm.
+Requirements: Node.js 20.9+ and npm.
 
 ```bash
 cp api/.env.example api/.env
