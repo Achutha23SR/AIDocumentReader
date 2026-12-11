@@ -27,7 +27,7 @@ I read the full two-page PDF (`Chat_With_Your_Documents.pdf`). This table tracks
 | Build **the first version you would actually ship**; choose features and explain omissions. | README documents scope, trade-offs, omissions, risks, and next steps. It is an MVP prototype; its storage/auth limitations preclude a claim that it is production-hardened. |
 | Reviewers will sign up, upload their own documents, and ask questions. | Signup is self-serve; accepted formats are PDF, DOCX, TXT, and Markdown; chat UI supports selected files and visible citations. |
 | Test with any documents and build for documents not seen. | Ingestion is format-based rather than keyed to a sample document. Smoke-tested upload and cited question against a temporary TXT document; no broad corpus/evaluation is claimed. |
-| Use AI tools, but **build the product yourself**. | Custom product code and RAG path are in the repository. No hosted ready-made product powers the app. Optional OpenAI API is only answer generation after local ingestion/retrieval. |
+| Use AI tools, but **build the product yourself**. | Custom product code and RAG path are in the repository. No hosted ready-made product powers the app. Optional Gemini or OpenAI API is only answer generation after local ingestion/retrieval; provider-specific keys are not interchangeable. |
 | **No ready-made “chat with your docs” product or template.** | No such product/template dependency used. |
 | **Keep secrets out of the repo.** | `.env` is gitignored, `.env.example` contains blank API key, and production API requires a configured JWT secret. Never commit real credentials. |
 

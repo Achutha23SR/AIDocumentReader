@@ -8,7 +8,7 @@ Requirements: Node.js 20.9+ and npm.
 
 ```bash
 cp api/.env.example api/.env
-# Set JWT_SECRET to a long random value. OPENAI_API_KEY is optional.
+# Set JWT_SECRET to a long random value. Add GEMINI_API_KEY or OPENAI_API_KEY for AI-generated answers; both are optional.
 npm install
 npm run dev
 ```
@@ -25,7 +25,11 @@ To start the built app, run `npm run build` then `npm start`. For a separately h
 - **Persistence:** atomic JSON metadata store and per-document private files on local disk. This keeps setup to one command and no external database service; it is a deliberate MVP trade-off, not the recommended multi-instance production data layer.
 - **Ingestion:** `pdf-parse` for text-based PDFs, Mammoth for DOCX, UTF-8 for TXT/Markdown. Page-oriented text chunks target 1,100 characters with 160-character overlap.
 - **Retrieval:** in-process BM25-like lexical ranking over each authenticated user’s chunks. Top five passages are sent to answer generation.
-- **Generation:** if `OPENAI_API_KEY` is set, a low-temperature OpenAI Chat Completions call (model configurable with `OPENAI_MODEL`, defaults to `gpt-4o-mini`) gets only retrieved passages and strict source-grounding instructions. Without a key, the app works in transparent extractive-demo mode: it presents relevant quoted excerpts, not a fabricated synthesized answer.
+- **Generation:** supports Google Gemini and OpenAI. A Gemini key uses the Gemini `generateContent` endpoint (default model `gemini-2.5-flash`, configurable with `GEMINI_MODEL`); an OpenAI key uses Chat Completions (default `gpt-4o-mini`, configurable with `OPENAI_MODEL`). `AI_PROVIDER=gemini` or `AI_PROVIDER=openai` can select explicitly; if blank, a configured Gemini key is preferred, then OpenAI. The provider receives only retrieved passages and grounding instructions. Without a usable key, the app presents relevant quoted excerpts in extractive-demo mode.
+
+## Configure AI generation
+
+For a Google AI Studio key, place it in `api/.env` as `GEMINI_API_KEY=your-key` and set `AI_PROVIDER=gemini` (or leave `AI_PROVIDER` blank to auto-detect). Set `GEMINI_MODEL=gemini-2.5-flash` or another Gemini model enabled for your key. Do **not** put a Google key in `OPENAI_API_KEY`: that variable is only for an OpenAI key. OpenAI and Gemini keys authenticate to different provider endpoints and are not interchangeable. Restart `npm run dev` after editing `.env`. Provider billing, quotas, and model access apply separately; a Gemini API key may be subject to Google AI Studio limits.
 
 ## How it works
 
