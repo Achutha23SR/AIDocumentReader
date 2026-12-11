@@ -28,6 +28,7 @@ export default function Home() {
   const [question, setQuestion] = useState(''), [chatBusy, setChatBusy] = useState(false), [uploading, setUploading] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [dragging, setDragging] = useState(false), [search, setSearch] = useState(''), [activeTab, setActiveTab] = useState('My documents');
   const [deleteTarget, setDeleteTarget] = useState<Doc | null>(null), [mobileDocs, setMobileDocs] = useState(false);
+  const [aiMode, setAiMode] = useState('checking');
   const fileInput = useRef<HTMLInputElement>(null), chatEnd = useRef<HTMLDivElement>(null), questionRef = useRef<HTMLTextAreaElement>(null);
 
   const loadDocs = useCallback(async (t: string) => { try { const data = await api<Doc[]>('/api/documents', t); setDocs(data); setSelected(prev => prev.length ? prev.filter(id => data.some(d => d.id === id)) : data.map(d => d.id)); } catch (e) { setError(e instanceof Error ? e.message : 'Could not load documents.'); } }, []);
@@ -35,6 +36,7 @@ export default function Home() {
     const me = await api<User>('/api/auth/me', t); setToken(t); setUser(me); localStorage.setItem(tokenKey, t); await loadDocs(t);
   }, [loadDocs]);
   useEffect(() => { const t = localStorage.getItem(tokenKey); if (t) loginToken(t).catch(() => { localStorage.removeItem(tokenKey); }); }, [loginToken]);
+  useEffect(() => { let alive = true; fetch('/api/health').then(r => r.json()).then(data => { if (alive) setAiMode(data.mode || 'unknown'); }).catch(() => { if (alive) setAiMode('unavailable'); }); return () => { alive = false; }; }, []);
   useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, chatBusy]);
 
   async function submitAuth(e: FormEvent) {
@@ -67,6 +69,7 @@ export default function Home() {
   }
   function logout() { localStorage.removeItem(tokenKey); setToken(null); setUser(null); setDocs([]); setMessages([]); setPassword(''); }
   const visibleDocs = docs.filter(d => d.name.toLowerCase().includes(search.toLowerCase()));
+  const aiLabel = aiMode === 'gemini-assisted' ? 'Gemini configured' : aiMode === 'openai-assisted' ? 'OpenAI configured' : aiMode === 'extractive-demo' ? 'AI off · passage match only' : aiMode === 'unavailable' ? 'AI status unavailable' : 'Checking AI mode';
 
   if (!user) return <main className="auth-shell">
     <section className="auth-left"><div className="brand"><div className="brand-mark"><Sparkles size={20}/></div><span>Viral<span>Lens</span></span></div><div className="auth-copy"><div className="eyebrow"><span className="dot"/> PRIVATE BY DESIGN</div><h1>Answers hiding<br/>in plain sight.</h1><p>Ask questions across your documents. Get grounded answers, with the exact passages they came from.</p><div className="auth-points"><div><ShieldCheck/><span><b>Your documents, yours alone</b><small>Private workspace for every account</small></span></div><div><BookOpen/><span><b>Sources you can inspect</b><small>Every answer points back to evidence</small></span></div><div><Layers3/><span><b>Fresh versions, not stale facts</b><small>Replace a file and its old text is removed</small></span></div></div></div><div className="auth-foot">A careful way to work with the information you already have.</div></section>
@@ -85,7 +88,7 @@ export default function Home() {
       <div className="side-bottom"><div className="privacy-note"><ShieldCheck size={17}/><span><b>Private workspace</b><small>Only you can access these files</small></span></div><button className="profile" onClick={logout}><div className="avatar">{user.email[0].toUpperCase()}</div><span className="profile-info"><b>{user.email}</b><small>Personal workspace</small></span><LogOut size={16} className="logout-icon"/></button></div>
     </aside>
     <section className="main-area">
-      <header className="topbar"><div className="top-left"><button className="mobile-menu" onClick={()=>setMobileDocs(true)}><Files size={19}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{activeTab}</b></div></div><div className="top-right"><div className="secure-indicator"><span className="green-dot"/> Secure session</div><button className="help-btn" title="About ViralLens"><CircleHelp size={18}/></button><div className="top-avatar">{user.email[0].toUpperCase()}</div></div></header>
+      <header className="topbar"><div className="top-left"><button className="mobile-menu" onClick={()=>setMobileDocs(true)}><Files size={19}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{activeTab}</b></div></div><div className="top-right"><div className={`ai-mode ${aiMode === 'extractive-demo' ? 'ai-mode-off' : ''}`} title="AI provider status from the API"><Sparkles size={13}/>{aiLabel}</div><div className="secure-indicator"><span className="green-dot"/> Secure session</div><button className="help-btn" title="About ViralLens"><CircleHelp size={18}/></button><div className="top-avatar">{user.email[0].toUpperCase()}</div></div></header>
       <div className="workspace-content scrollbar">
         {error&&<div className="alert alert-error"><CircleHelp size={17}/><span>{error}</span><button onClick={()=>setError('')}><X size={16}/></button></div>}{notice&&<div className="alert alert-success"><Check size={17}/><span>{notice}</span><button onClick={()=>setNotice('')}><X size={16}/></button></div>}
         {activeTab==='Recent activity'?<div className="library-page"><div className="page-heading"><div className="eyebrow">YOUR WORKSPACE</div><h1>Recent activity</h1><p>Your recent questions in this session</p></div>{messages.length?<div className="activity-card">{messages.filter(m=>m.role==='user').slice().reverse().map((m,i)=><button key={i} onClick={()=>{setActiveTab('My documents');setQuestion(m.text);questionRef.current?.focus()}}><MessageSquareText size={17}/><span>{m.text}</span><ArrowRight size={16}/></button>)}</div>:<div className="empty-library"><div className="empty-icon"><Activity/></div><h3>No activity just yet</h3><p>Questions you ask will show up here.</p><button className="primary" onClick={()=>setActiveTab('My documents')}>Go to your workspace <ArrowRight size={16}/></button></div>}</div>:<>
