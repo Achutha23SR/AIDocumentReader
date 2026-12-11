@@ -5,6 +5,8 @@ dist/
 .env.*
 !**/.env.example
 api/storage/
+uploads/
+web/AGENTS.md
 .cache/
 .npm/
 .DS_Store
