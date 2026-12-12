@@ -12,7 +12,7 @@ import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
 type User = { id: string; email: string; passwordHash: string; createdAt: string };
-type Chunk = { id: string; page: number; text: string };
+type Chunk = { id: string; page: number; text: string; embedding?: number[] };
 type Document = { id: string; userId: string; name: string; mimeType: string; size: number; uploadedAt: string; chunks: Chunk[] };
 type DB = { users: User[]; documents: Document[] };
 type AuthedRequest = Request & { userId?: string };
@@ -72,7 +72,7 @@ function queryTerms(question: string): string[] {
   }
   return [...expanded];
 }
-function retrieve(question: string, docs: Document[]) {
+function lexicalRank(question: string, docs: Document[]) {
   const q = queryTerms(question);
   const qFreq = new Map<string, number>(); q.forEach(t => qFreq.set(t, (qFreq.get(t) || 0) + 1));
   const all = docs.flatMap(d => d.chunks.map(c => ({ doc: d, chunk: c })));
@@ -87,7 +87,75 @@ function retrieve(question: string, docs: Document[]) {
       return sum + (1 + Math.log(1 + count)) * tf * idf;
     }, 0);
     return { ...x, score };
-  }).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 5);
+  });
+}
+function unitVector(values: number[]) {
+  const norm = Math.sqrt(values.reduce((sum, value) => sum + value * value, 0));
+  if (!norm || !Number.isFinite(norm)) throw new Error('Gemini returned an invalid embedding vector.');
+  return values.map(value => value / norm);
+}
+function cosineSimilarity(a: number[], b: number[]) {
+  if (a.length !== b.length) return -1;
+  return a.reduce((sum, value, i) => sum + value * b[i], 0);
+}
+async function callGeminiJson(url: string, body: unknown, label: string) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY!, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (resp.ok) return await resp.json() as Record<string, any>;
+    if ([429, 500, 502, 503, 504].includes(resp.status) && attempt < 2) {
+      await new Promise(resolve => setTimeout(resolve, 500 * (2 ** attempt)));
+      continue;
+    }
+    throw await providerError(resp, label);
+  }
+  throw new Error(`${label} failed after retries.`);
+}
+async function embedGeminiDocuments(documentName: string, chunks: Chunk[]) {
+  const model = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001';
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:batchEmbedContents`;
+  const batchSize = 32;
+  for (let start = 0; start < chunks.length; start += batchSize) {
+    const batch = chunks.slice(start, start + batchSize);
+    const result = await callGeminiJson(endpoint, {
+      requests: batch.map(chunk => ({
+        model: `models/${model}`,
+        content: { parts: [{ text: `title: ${documentName}\ntext: ${chunk.text}` }] },
+        embedContentConfig: { taskType: 'RETRIEVAL_DOCUMENT', title: documentName, outputDimensionality: 768 }
+      }))
+    }, 'Gemini document embeddings') as { embeddings?: { values?: number[] }[] };
+    if (!result.embeddings || result.embeddings.length !== batch.length) throw new Error('Gemini returned an incomplete document embedding batch.');
+    batch.forEach((chunk, index) => { chunk.embedding = unitVector(result.embeddings![index].values || []); });
+  }
+}
+async function embedGeminiQuery(question: string): Promise<number[]> {
+  const model = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001';
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:embedContent`;
+  const result = await callGeminiJson(endpoint, {
+    model: `models/${model}`,
+    content: { parts: [{ text: question }] },
+    embedContentConfig: { taskType: 'RETRIEVAL_QUERY', outputDimensionality: 768 }
+  }, 'Gemini query embedding') as { embedding?: { values?: number[] } };
+  return unitVector(result.embedding?.values || []);
+}
+async function retrieve(question: string, docs: Document[]) {
+  const ranked = lexicalRank(question, docs);
+  if (activeAIProvider() !== 'gemini') return ranked.filter(item => item.score > 0).sort((a,b) => b.score - a.score).slice(0, 5);
+  const queryVector = await embedGeminiQuery(question);
+  const maxLexical = Math.max(...ranked.map(item => item.score), 0.000001);
+  const merged = ranked.map(item => {
+    if (!item.chunk.embedding?.length) throw new Error(`Document passage ${item.chunk.id} has no semantic index. Re-upload or re-index the document.`);
+    const semanticSimilarity = cosineSimilarity(queryVector, item.chunk.embedding);
+    const semantic = Math.max(0, Math.min(1, (semanticSimilarity + 1) / 2));
+    const lexical = item.score / maxLexical;
+    return { ...item, semanticSimilarity, score: semantic * 0.85 + lexical * 0.15 };
+  }).sort((a,b) => b.score - a.score);
+  const best = merged[0];
+  if (!best || best.semanticSimilarity < 0.3) return [];
+  return merged.filter(item => item.semanticSimilarity >= 0.3 && item.score >= best.score - 0.1).slice(0, 5);
 }
 function excerpt(text: string, question: string) {
   const words = terms(question);
@@ -210,6 +278,7 @@ app.post('/api/documents', auth, upload.single('file'), async (req: AuthedReques
     if (text.length < 20) return res.status(422).json({ error: 'We could not extract enough text. Scanned/image-only PDFs need OCR, which this version does not provide.' });
     const chunks = splitIntoChunks(text);
     if (!chunks.length) return res.status(422).json({ error: 'No readable text was found in this file.' });
+    if (activeAIProvider() === 'gemini') await embedGeminiDocuments(filename, chunks);
     const db = await readDB();
     // Replace same-named file for this account only, avoiding stale chunks after a new version.
     const previous = db.documents.filter(d => d.userId === req.userId && d.name.toLowerCase() === filename.toLowerCase());
@@ -223,6 +292,7 @@ app.post('/api/documents', auth, upload.single('file'), async (req: AuthedReques
     res.status(201).json(publicDocument(doc));
   } catch (e) {
     console.error('Document ingestion failed:', e);
+    if (e instanceof Error && e.message.includes('Gemini')) return res.status(503).json({ error: `AI indexing failed: ${e.message}` });
     res.status(422).json({ error: 'This file could not be read. Try exporting it as a text-based PDF or DOCX.' });
   }
 });
@@ -240,9 +310,23 @@ app.post('/api/chat', auth, async (req: AuthedRequest, res) => {
   const selected = parsed.data.documentIds;
   const docs = db.documents.filter(d => d.userId === req.userId && (selected === undefined || selected.includes(d.id)));
   if (!docs.length) return res.status(400).json({ error: 'Upload or select at least one document first.' });
-  const hits = retrieve(parsed.data.question, docs);
-  const answer = await generateAnswer(parsed.data.question, hits);
-  res.json({ answer, citations: hits.map((x, i) => ({ id: i + 1, documentId: x.doc.id, documentName: x.doc.name, page: x.chunk.page, excerpt: excerpt(x.chunk.text, parsed.data.question), relevance: Math.round(x.score * 1000) / 1000 })) });
+  try {
+    if (activeAIProvider() === 'gemini') {
+      let needsSave = false;
+      for (const doc of docs) {
+        const missing = doc.chunks.filter(chunk => !chunk.embedding?.length);
+        if (missing.length) { await embedGeminiDocuments(doc.name, missing); needsSave = true; }
+      }
+      if (needsSave) await writeDB(db);
+    }
+    const hits = await retrieve(parsed.data.question, docs);
+    const answer = await generateAnswer(parsed.data.question, hits);
+    res.json({ answer, retrievalMode: activeAIProvider() === 'gemini' ? 'semantic-hybrid' : 'lexical', citations: hits.map((x, i) => ({ id: i + 1, documentId: x.doc.id, documentName: x.doc.name, page: x.chunk.page, excerpt: excerpt(x.chunk.text, parsed.data.question), relevance: Math.round(x.score * 1000) / 1000 })) });
+  } catch (e) {
+    console.error('RAG request failed:', e);
+    const reason = e instanceof Error ? e.message : 'Unknown error';
+    res.status(503).json({ error: `AI retrieval failed; no generated answer was returned. ${reason}` });
+  }
 });
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: `File exceeds the ${MAX_MB} MB limit.` });

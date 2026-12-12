@@ -9,5 +9,6 @@ alwaysApply: true
 - Never allow one account to access another account’s documents, chunks, files, or answers. Every document read/delete/search must be scoped by authenticated user ID.
 - Replacing a same-named document for the same account must replace the old index, not blend old and new passages. Deletion removes metadata, chunks, and original file.
 - Keep API keys and secrets out of source control. Use environment variables and safe local defaults only for local development.
+- With Gemini configured, embed document chunks and user questions for semantic retrieval, combine semantic similarity with lexical ranking, and send only top evidence to the grounded generation model. Do not silently claim an AI answer if embedding/generation calls fail.
 - Avoid claiming OCR, perfect accuracy, production-grade isolation, or irreversible secure erasure. Explain limitations and ask for human verification on important decisions.
 - Prefer small, testable changes. Type-check both packages and test auth, ingestion, replacement, retrieval, and deletion before calling work complete.

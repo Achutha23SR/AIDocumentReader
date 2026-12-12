@@ -69,7 +69,7 @@ export default function Home() {
   }
   function logout() { localStorage.removeItem(tokenKey); setToken(null); setUser(null); setDocs([]); setMessages([]); setPassword(''); }
   const visibleDocs = docs.filter(d => d.name.toLowerCase().includes(search.toLowerCase()));
-  const aiLabel = aiMode === 'gemini-assisted' ? 'Gemini configured' : aiMode === 'openai-assisted' ? 'OpenAI configured' : aiMode === 'extractive-demo' ? 'AI off · passage match only' : aiMode === 'unavailable' ? 'AI status unavailable' : 'Checking AI mode';
+  const aiLabel = aiMode === 'gemini-assisted' ? 'Gemini semantic RAG' : aiMode === 'openai-assisted' ? 'OpenAI · lexical retrieval' : aiMode === 'extractive-demo' ? 'AI off · passage match only' : aiMode === 'unavailable' ? 'AI status unavailable' : 'Checking AI mode';
 
   if (!user) return <main className="auth-shell">
     <section className="auth-left"><div className="brand"><div className="brand-mark"><Sparkles size={20}/></div><span>Viral<span>Lens</span></span></div><div className="auth-copy"><div className="eyebrow"><span className="dot"/> PRIVATE BY DESIGN</div><h1>Answers hiding<br/>in plain sight.</h1><p>Ask questions across your documents. Get grounded answers, with the exact passages they came from.</p><div className="auth-points"><div><ShieldCheck/><span><b>Your documents, yours alone</b><small>Private workspace for every account</small></span></div><div><BookOpen/><span><b>Sources you can inspect</b><small>Every answer points back to evidence</small></span></div><div><Layers3/><span><b>Fresh versions, not stale facts</b><small>Replace a file and its old text is removed</small></span></div></div></div><div className="auth-foot">A careful way to work with the information you already have.</div></section>

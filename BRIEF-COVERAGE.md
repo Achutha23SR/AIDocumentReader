@@ -40,7 +40,7 @@ I read the full two-page PDF (`Chat_With_Your_Documents.pdf`). This table tracks
 | README: how to run it | `README.md` has requirements and commands. |
 | README: how it works | Extraction, chunking, retrieval, generation, citations, identity, and deletion described. |
 | README: decisions and trade-offs | Covered in sections on privacy/safety, decisions, and omissions. |
-| README: what not built and why | Listed explicitly: OCR, vector embeddings, database, shared workspaces, history persistence, streaming, previews, and more. |
+| README: what not built and why | Listed explicitly: OCR, a dedicated vector database, relational database, shared workspaces, persisted chat history, streaming, previews, and more. Gemini embeddings are used for semantic retrieval and stored in the local JSON index. |
 | README: biggest risks | Extraction/table errors, retrieval misses, hallucinations/prompt injection, citation mapping, tenancy, and prototype storage/token risks. |
 | AI setup (CLAUDE.md, Cursor rules, or main prompts) | `.cursor/rules/product.mdc` contains persistent project constraints. |
 | One place AI was wrong and how it was caught | README records parser/page-boundary assumption and limitation; page references are approximate if page separators are lost. |
