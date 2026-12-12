@@ -131,20 +131,25 @@ async function generateAnswer(question: string, evidence: { doc: Document; chunk
   if (provider === 'extractive') return extractiveAnswer(question, evidence);
   try {
     if (provider === 'gemini') {
-      const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'x-goog-api-key': process.env.GEMINI_API_KEY!, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: groundingInstruction }] },
-          contents: [{ role: 'user', parts: [{ text: `Question: ${question}\n\nDocument excerpts:\n${sources}` }] }],
-          generationConfig: { temperature: 0.1, maxOutputTokens: 900 }
-        })
+      const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+      const endpoint = 'https://generativelanguage.googleapis.com/v1/interactions';
+      const headers = { 'x-goog-api-key': process.env.GEMINI_API_KEY!, 'Content-Type': 'application/json' };
+      const makeBody = (modelName: string) => JSON.stringify({
+        model: modelName,
+        input: `Question: ${question}\n\nDocument excerpts:\n${sources}`,
+        system_instruction: groundingInstruction,
+        generation_config: { max_output_tokens: 900 },
+        store: false
       });
-      if (!resp.ok) throw await providerError(resp, 'Gemini');
-      const json = await resp.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-      const answer = json.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
-      return answer || 'The AI provider returned no answer. Please review the cited source passages.';
+      let resp = await fetch(endpoint, { method: 'POST', headers, body: makeBody(model) });
+      if (resp.status === 404 && model !== 'gemini-3.5-flash-lite') {
+        console.warn(`Gemini model ${model} is unavailable; retrying with gemini-3.5-flash-lite.`);
+        resp = await fetch(endpoint, { method: 'POST', headers, body: makeBody('gemini-3.5-flash-lite') });
+      }
+      if (!resp.ok) throw await providerError(resp, 'Gemini Interactions');
+      const json = await resp.json() as { status?: string; steps?: { type?: string; content?: { type?: string; text?: string }[] }[] };
+      const answer = json.steps?.filter(step => step.type === 'model_output').flatMap(step => step.content || []).filter(part => part.type === 'text').map(part => part.text || '').join('').trim();
+      return answer || `Gemini returned no text output (status: ${json.status || 'unknown'}). Please review the cited source passages.`;
     }
     const resp = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST', headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
@@ -158,7 +163,8 @@ async function generateAnswer(question: string, evidence: { doc: Document; chunk
     return json.choices?.[0]?.message?.content || 'I could not produce an answer from the available evidence.';
   } catch (e) {
     console.error('Answer generation failed:', e);
-    return `I found relevant passages, but the answer service is unavailable. Please review the cited excerpts directly.\n\n${evidence.slice(0, 3).map((x, i) => `“${excerpt(x.chunk.text, question)}” [${i + 1}]`).join('\n\n')}`;
+    const reason = e instanceof Error ? e.message : 'Unknown provider error';
+    return `AI answer was not generated (${reason}). I am showing source passages only; please review the evidence directly.\n\n${evidence.slice(0, 3).map((x, i) => `“${excerpt(x.chunk.text, question)}” [${i + 1}]`).join('\n\n')}`;
   }
 }
 
